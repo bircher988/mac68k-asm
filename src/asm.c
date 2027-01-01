@@ -123,6 +123,8 @@ typedef struct {
     int macro_depth;
     FILE *lst;
     const Line *cur;       /* line being processed (diagnostics) */
+    char undef_name[64];   /* the last name an expression could not find ... */
+    const Sym *undef_other;   /* ... and the private symbol of another module that bears it, if any */
     int cur_is_macro_line;
     int cur_index;         /* index of the current source line */
     int branch_seq;        /* branches so far on the current source line (a macro call has several) */
@@ -163,8 +165,8 @@ static int module_includes(Asm *A, int module, const char *inc) {
 
 /* Lookup as the modules see it: own private symbols first, then globals, then what an
  * include file of the module defines (an include file is read once, for the first module
- * that asks for it), then a private symbol of exactly one other module (the linker's
- * single namespace). */
+ * that asks for it). A private symbol of another module is not found: a label or a
+ * variable has to be exported there with XDEF, a constant belongs in an include file. */
 static Sym *sym_lookup(Asm *A, const char *lname, int module) {
     Sym *s = sym_find_exact(A, lname, module);
     if (s) return s;
@@ -172,10 +174,14 @@ static Sym *sym_lookup(Asm *A, const char *lname, int module) {
     if (s) return s;
     for (Sym *t = A->tab[hash_str(lname)]; t; t = t->next)
         if (t->inc && t->module != module && !strcmp(t->name, lname) && module_includes(A, module, t->inc)) return t;
-    Sym *found = NULL; int n = 0;
+    return NULL;
+}
+
+/* A private symbol of that name in another module: what a failed lookup may have meant. */
+static Sym *sym_private_elsewhere(Asm *A, const char *lname, int module) {
     for (Sym *t = A->tab[hash_str(lname)]; t; t = t->next)
-        if (!strcmp(t->name, lname) && t->module != module) { found = t; n++; }
-    return n == 1 ? found : NULL;
+        if (!strcmp(t->name, lname) && t->module >= 0 && t->module != module && t->defined) return t;
+    return NULL;
 }
 
 static Sym *sym_create(Asm *A, const char *lname, int module, int kind) {
@@ -313,9 +319,15 @@ static Val expr_primary(Expr *e) {
         Asm *A = e->A;
         char *ln = scoped_name(A, name);
         Sym *sym = sym_lookup(A, ln, A->module);
-        free(ln); free(name);
         Val v = val_const(0);
-        if (!sym) { v.undefined = 1; return v; }
+        if (!sym) {
+            snprintf(A->undef_name, sizeof A->undef_name, "%s", name);
+            A->undef_other = sym_private_elsewhere(A, ln, A->module);
+            free(ln); free(name);
+            v.undefined = 1;
+            return v;
+        }
+        free(ln); free(name);
         switch (sym->kind) {
         case SYM_LABEL: v.kind = K_LABEL; break;
         case SYM_DS:    v.kind = K_DS; break;
@@ -386,8 +398,19 @@ static int eval_quiet(Asm *A, const char *s, Val *out) {
 }
 
 static int eval(Asm *A, const char *s, Val *out) {
+    A->undef_other = NULL;
+    A->undef_name[0] = 0;
     if (!eval_quiet(A, s, out)) return 0;
-    if (out->undefined && A->emit) error_at(A, "undefined symbol in '%s'", s);
+    if (out->undefined && A->emit) {
+        const Sym *o = A->undef_other;
+        if (!o) error_at(A, "undefined symbol in '%s'", s);
+        else if (o->kind == SYM_LABEL || o->kind == SYM_DS)
+            error_at(A, "undefined symbol in '%s': %s belongs to another module, which has to export it (XDEF %s)",
+                     s, A->undef_name, A->undef_name);
+        else
+            error_at(A, "undefined symbol in '%s': %s is defined in another module only; "
+                     "what several modules use belongs in an include file", s, A->undef_name);
+    }
     return 1;
 }
 

@@ -228,7 +228,10 @@ what it defines is there for every module that includes it. Rules of the dialect
   Pascal string that the assembler places at the end of the module; identical
   strings share one copy.
 - Symbols are case-insensitive. Every module has its own namespace; `XDEF` exports a
-  symbol, `XREF` is accepted and ignored. `@local` labels are valid between two
+  symbol, `XREF` is accepted and ignored. A name that a module neither defines nor
+  gets from an include file or from another module's `XDEF` is undefined: a label or
+  a variable has to be exported where it is defined, a constant that several modules
+  use belongs in an include file. `@local` labels are valid between two
   global labels. `Reg EQU A3` defines a register alias. A duplicate `EQU` with
   another value is a warning; the last definition wins. `SET` redefines without a warning.
 - `Include`, `.TRAP _Name $Axxx` (OS traps take `,SYS`, `,ASYNC`, `,IMMED`,
