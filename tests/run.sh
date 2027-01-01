@@ -72,6 +72,16 @@ echo "ok: regress/StrList (STR# as the MDS RMaker makes it)"
 for w in "2038016A" "2238016A" "2438016C"; do
     grep -q "$w" "$TMP/regress/IncEqu.lst" || { echo "FAIL: regress/IncEqu: $w missing"; exit 1; }; done
 echo "ok: regress/IncEqu (an include file's symbols in every module that includes it)"
+# what a module neither defines nor gets from an include file or another module's XDEF is
+# undefined - also when exactly one other module has a private symbol of that name
+if "$MAC68K" asm "$HERE/regress/PrivateA.Asm" "$HERE/regress/PrivateB.Asm" -o "$TMP/regress/Private.raw" > "$TMP/private.log" 2>&1; then
+    echo "FAIL: regress/Private assembled, but PrivateA uses two private names of PrivateB"; exit 1; fi
+n=$(grep -c "undefined symbol" "$TMP/private.log")
+c=$(grep -c "line 4: undefined symbol in 'LIMIT'.*include file" "$TMP/private.log")
+l=$(grep -c "line 5: undefined symbol in 'Helper'.*XDEF Helper" "$TMP/private.log")
+[ "$n" = 2 ] && [ "$c" = 1 ] && [ "$l" = 1 ] || { cat "$TMP/private.log"; echo "FAIL: regress/Private: want LIMIT (line 4) and Helper (line 5) undefined"; exit 1; }
+"$MAC68K" asm "$HERE/regress/PrivateC.Asm" "$HERE/regress/PrivateB.Asm" -o "$TMP/regress/Private.raw" > "$TMP/private2.log" 2>&1 || { cat "$TMP/private2.log"; echo "FAIL: regress/Private: an exported label was not found"; exit 1; }
+echo "ok: regress/Private (another module's private names are undefined, its XDEF names are found)"
 
 if [ -z "${MAC68K_TEST_PROJECTS:-}" ] || [ -z "${MAC68K_TEST_REF:-}" ]; then
     mkdir -p "$TMP/hello"
