@@ -404,6 +404,9 @@ static int eval(Asm *A, const char *s, Val *out) {
     if (out->undefined && A->emit) {
         const Sym *o = A->undef_other;
         if (!o) error_at(A, "undefined symbol in '%s'", s);
+        else if (o->inc)
+            error_at(A, "undefined symbol in '%s': %s comes from the include file %s, which this module does not include",
+                     s, A->undef_name, path_basename(o->inc));
         else if (o->kind == SYM_LABEL || o->kind == SYM_DS)
             error_at(A, "undefined symbol in '%s': %s belongs to another module, which has to export it (XDEF %s)",
                      s, A->undef_name, A->undef_name);
