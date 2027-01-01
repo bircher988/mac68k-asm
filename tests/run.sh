@@ -81,6 +81,10 @@ c=$(grep -c "line 4: undefined symbol in 'LIMIT'.*include file" "$TMP/private.lo
 l=$(grep -c "line 5: undefined symbol in 'Helper'.*XDEF Helper" "$TMP/private.log")
 [ "$n" = 2 ] && [ "$c" = 1 ] && [ "$l" = 1 ] || { cat "$TMP/private.log"; echo "FAIL: regress/Private: want LIMIT (line 4) and Helper (line 5) undefined"; exit 1; }
 "$MAC68K" asm "$HERE/regress/PrivateC.Asm" "$HERE/regress/PrivateB.Asm" -o "$TMP/regress/Private.raw" > "$TMP/private2.log" 2>&1 || { cat "$TMP/private2.log"; echo "FAIL: regress/Private: an exported label was not found"; exit 1; }
+# a name from an include file that only another module includes: the message names the file
+if "$MAC68K" asm "$HERE/regress/IncEquA.Asm" "$HERE/regress/PrivateD.Asm" -o "$TMP/regress/Private.raw" > "$TMP/private3.log" 2>&1; then
+    echo "FAIL: regress/Private assembled, but PrivateD does not include the file that defines theTicks"; exit 1; fi
+grep -q "line 3: undefined symbol in 'theTicks'.*include file IncEqu.Inc, which this module does not include" "$TMP/private3.log" || { cat "$TMP/private3.log"; echo "FAIL: regress/Private: the missing include file is not named"; exit 1; }
 echo "ok: regress/Private (another module's private names are undefined, its XDEF names are found)"
 
 if [ -z "${MAC68K_TEST_PROJECTS:-}" ] || [ -z "${MAC68K_TEST_REF:-}" ]; then
